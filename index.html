@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>오늘 뭐 먹지</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  /* Layout: 어두운 식당 간판 톤이 기본, 라이트 모드는 크림+네이비.
+     중앙에 룰렛, 위에 필터, 아래에 접힘 패널 두 개. 모바일 400px 기준. */
+  :root {
+    --bg: #0E1420;
+    --panel: #18202E;
+    --panel-2: #212A3B;
+    --fg: #F5EEE0;
+    --muted: #8B95A8;
+    --accent: #FF6B55;
+    --accent-ink: #1A0F0C;
+    --border: rgba(245, 238, 224, 0.1);
+    --shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.5);
+
+    --kr-1: #FF6B55; --kr-2: #C84530; --kr-3: #FF8F76; --kr-4: #A83827;
+    --jp-1: #3DA6B5; --jp-2: #1F5F6B; --jp-3: #5BC2D0; --jp-4: #164953;
+    --we-1: #6577FF; --we-2: #3647BD; --we-3: #8796FF; --we-4: #28348A;
+    --sector-ink: #FFFFFF;
+
+    --display-font: 'Archivo Black', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+    --body-font: 'Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #F5EEE0;
+      --panel: #FFFFFF;
+      --panel-2: #EEE3CF;
+      --fg: #141A26;
+      --muted: #5A6578;
+      --accent: #E85C47;
+      --accent-ink: #FFFFFF;
+      --border: rgba(20, 26, 38, 0.1);
+      --shadow-lg: 0 20px 48px -16px rgba(20, 26, 38, 0.2);
+      --sector-ink: #FFFFFF;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #F5EEE0;
+    --panel: #FFFFFF;
+    --panel-2: #EEE3CF;
+    --fg: #141A26;
+    --muted: #5A6578;
+    --accent: #E85C47;
+    --accent-ink: #FFFFFF;
+    --border: rgba(20, 26, 38, 0.1);
+    --shadow-lg: 0 20px 48px -16px rgba(20, 26, 38, 0.2);
+    --sector-ink: #FFFFFF;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--body-font);
+    font-size: 15px;
+    line-height: 1.5;
+    padding-block: 32px 48px;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  * { box-sizing: border-box; }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 20px;
+  }
+  .brand h1 {
+    font-family: var(--display-font);
+    font-size: clamp(28px, 7vw, 36px);
+    letter-spacing: -0.01em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .brand h1 .accent { color: var(--accent); }
+  .brand p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+  .theme-toggle {
+    background: var(--panel);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    min-height: 36px;
+  }
+  .theme-toggle:hover { background: var(--panel-2); }
+
+  .filters {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cat-group {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .cat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 120ms ease;
+    background: transparent;
+  }
+  .cat-chip input { display: none; }
+  .cat-chip .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    display: inline-block;
+  }
+  .cat-chip[data-cat="kr"] .dot { background: var(--kr-1); }
+  .cat-chip[data-cat="jp"] .dot { background: var(--jp-1); }
+  .cat-chip[data-cat="we"] .dot { background: var(--we-1); }
+  .cat-chip:has(input:checked) {
+    background: var(--panel-2);
+    border-color: var(--fg);
+  }
+  .cat-chip:not(:has(input:checked)) {
+    opacity: 0.45;
+  }
+  .exclude-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 13px;
+    padding-top: 4px;
+    border-top: 1px dashed var(--border);
+  }
+  .exclude-row input {
+    accent-color: var(--accent);
+    width: 16px; height: 16px;
+  }
+  .exclude-row label {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .wheel-stage {
+    position: relative;
+    margin: 0 auto 20px;
+    aspect-ratio: 1 / 1;
+    max-width: 380px;
+  }
+  .wheel-needle {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 14px solid transparent;
+    border-right: 14px solid transparent;
+    border-top: 26px solid var(--accent);
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+    z-index: 3;
+  }
+  .wheel-wrap {
+    width: 100%; height: 100%;
+    transition: transform 4.2s cubic-bezier(.17,.67,.12,.99);
+    transform-origin: 50% 50%;
+    filter: drop-shadow(0 12px 24px rgba(0,0,0,0.25));
+  }
+  .wheel-wrap.spinning { will-change: transform; }
+  @media (prefers-reduced-motion: reduce) {
+    .wheel-wrap { transition: transform 0.4s ease; }
+  }
+  .wheel-wrap svg {
+    width: 100%; height: 100%;
+    display: block;
+  }
+  .wheel-hub {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 48px; height: 48px;
+    background: var(--panel);
+    border: 3px solid var(--accent);
+    border-radius: 50%;
+    z-index: 2;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+
+  .spin-button {
+    display: block;
+    width: 100%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: none;
+    border-radius: 14px;
+    padding: 18px 20px;
+    font-family: var(--display-font);
+    font-size: 20px;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    min-height: 56px;
+    box-shadow: var(--shadow-lg);
+    transition: transform 100ms ease, box-shadow 100ms ease;
+  }
+  .spin-button:active { transform: translateY(1px); }
+  .spin-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .result {
+    margin-top: 20px;
+    padding: 18px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+  }
+  .result-label {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .result-name {
+    font-family: var(--display-font);
+    font-size: 24px;
+    margin-top: 2px;
+    color: var(--fg);
+  }
+  .result-cat {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .legend {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: var(--panel-2);
+    border-radius: 10px;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 6px 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend li { display: flex; gap: 6px; align-items: baseline; }
+  .legend-num {
+    font-family: var(--display-font);
+    color: var(--fg);
+    min-width: 20px;
+  }
+
+  details.panel {
+    margin-top: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  details.panel summary {
+    padding: 14px 16px;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 600;
+    user-select: none;
+  }
+  details.panel summary::-webkit-details-marker { display: none; }
+  details.panel summary::after {
+    content: '▾';
+    color: var(--muted);
+    font-size: 12px;
+    transition: transform 150ms ease;
+  }
+  details.panel[open] summary::after { transform: rotate(180deg); }
+  details.panel > .panel-body {
+    padding: 0 16px 16px;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+  }
+  .panel-count {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    margin-left: 8px;
+  }
+
+  .add-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .add-form input {
+    flex: 1;
+    min-width: 0;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .add-form select {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    padding: 10px 10px;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 14px;
+    min-height: 40px;
+  }
+  .add-form button {
+    background: var(--fg);
+    color: var(--bg);
+    border: none;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font: inherit;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    min-height: 40px;
+  }
+  .add-form input:focus, .add-form select:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .menu-list, .recent-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .menu-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .menu-row:last-child { border-bottom: none; }
+  .menu-row label {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .menu-row input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 16px; height: 16px;
+    flex-shrink: 0;
+  }
+  .menu-cat {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+    color: var(--sector-ink);
+  }
+  .menu-cat[data-cat="kr"] { background: var(--kr-1); }
+  .menu-cat[data-cat="jp"] { background: var(--jp-1); }
+  .menu-cat[data-cat="we"] { background: var(--we-1); }
+  .menu-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .menu-row:not(:has(input:checked)) .menu-name {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  .menu-delete {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .menu-delete:hover { color: var(--accent); background: var(--panel-2); }
+
+  .recent-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 8px 4px;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    min-width: 0;
+  }
+  .recent-row:last-child { border-bottom: none; }
+  .recent-name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .recent-when {
+    color: var(--muted);
+    font-size: 12px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .recent-empty {
+    color: var(--muted);
+    font-size: 13px;
+    padding: 8px 4px;
+  }
+  .clear-recent {
+    margin-top: 12px;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    min-height: 36px;
+  }
+  .clear-recent:hover { color: var(--accent); border-color: var(--accent); }
+
+  .toast {
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--fg);
+    color: var(--bg);
+    padding: 12px 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: var(--shadow-lg);
+    z-index: 10;
+    max-width: calc(100% - 32px);
+    text-align: center;
+  }
+
+  footer {
+    margin-top: 32px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0,0,0,0);
+    white-space: nowrap; border: 0;
+  }
+
+  @media (max-width: 420px) {
+    body { padding-block: 24px 40px; }
+    .brand h1 { font-size: 28px; }
+    .wheel-stage { max-width: 320px; }
+  }
+</style>
+<style>
+  /* 아티팩트 뼈대가 제공하던 기본 규칙 */
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>오늘 뭐 <span class="accent">먹지</span>?</h1>
+    <p>점심 메뉴 룰렛 · 최근 3일 제외</p>
+  </div>
+  <button class="theme-toggle" id="theme-toggle" aria-label="테마 전환">☾ / ☀</button>
+</header>
+
+<section class="filters" aria-label="필터">
+  <div class="cat-group" role="group" aria-label="카테고리">
+    <label class="cat-chip" data-cat="kr">
+      <input type="checkbox" data-cat="kr" checked>
+      <span class="dot" aria-hidden="true"></span>
+      <span>한식</span>
+    </label>
+    <label class="cat-chip" data-cat="jp">
+      <input type="checkbox" data-cat="jp" checked>
+      <span class="dot" aria-hidden="true"></span>
+      <span>일식</span>
+    </label>
+    <label class="cat-chip" data-cat="we">
+      <input type="checkbox" data-cat="we" checked>
+      <span class="dot" aria-hidden="true"></span>
+      <span>양식</span>
+    </label>
+  </div>
+  <div class="exclude-row">
+    <label>
+      <input type="checkbox" id="exclude-recent" checked>
+      <span>최근 먹은 메뉴 제외 (3일)</span>
+    </label>
+  </div>
+</section>
+
+<div class="wheel-stage">
+  <div class="wheel-needle" aria-hidden="true"></div>
+  <div class="wheel-wrap" id="wheel-wrap">
+    <svg id="wheel-svg" viewBox="0 0 400 400" aria-label="메뉴 룰렛"></svg>
+  </div>
+  <div class="wheel-hub" aria-hidden="true"></div>
+</div>
+
+<button class="spin-button" id="spin-btn">돌리기</button>
+
+<div class="result" id="result" hidden>
+  <div>
+    <div class="result-label">오늘의 점심</div>
+    <div class="result-name" id="result-name"></div>
+  </div>
+  <div class="result-cat" id="result-cat"></div>
+</div>
+
+<ul class="legend" id="legend" hidden></ul>
+
+<details class="panel">
+  <summary>메뉴 관리 <span class="panel-count" id="menu-count"></span></summary>
+  <div class="panel-body">
+    <form class="add-form" id="add-form">
+      <input id="add-name" placeholder="메뉴 이름" maxlength="20" required aria-label="추가할 메뉴 이름">
+      <select id="add-cat" aria-label="카테고리">
+        <option value="kr">한식</option>
+        <option value="jp">일식</option>
+        <option value="we">양식</option>
+      </select>
+      <button type="submit">추가</button>
+    </form>
+    <ul class="menu-list" id="menu-list"></ul>
+  </div>
+</details>
+
+<details class="panel">
+  <summary>최근 기록 <span class="panel-count" id="recent-count"></span></summary>
+  <div class="panel-body">
+    <ul class="recent-list" id="recent-list"></ul>
+    <button class="clear-recent" id="clear-recent">기록 초기화</button>
+  </div>
+</details>
+
+<footer>탭 한 번으로 오늘 점심 결정</footer>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+'use strict';
+
+const STORAGE_KEY = 'lunch-roulette-v1';
+const RECENT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+const RECENT_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
+const CATEGORIES = { kr: '한식', jp: '일식', we: '양식' };
+const SECTOR_COLORS = {
+  kr: ['var(--kr-1)', 'var(--kr-2)', 'var(--kr-3)', 'var(--kr-4)'],
+  jp: ['var(--jp-1)', 'var(--jp-2)', 'var(--jp-3)', 'var(--jp-4)'],
+  we: ['var(--we-1)', 'var(--we-2)', 'var(--we-3)', 'var(--we-4)']
+};
+
+const DEFAULT_MENUS = [
+  { id: 'kr-1', name: '김치찌개',   category: 'kr', enabled: true, custom: false },
+  { id: 'kr-2', name: '된장찌개',   category: 'kr', enabled: true, custom: false },
+  { id: 'kr-3', name: '비빔밥',     category: 'kr', enabled: true, custom: false },
+  { id: 'kr-4', name: '불고기',     category: 'kr', enabled: true, custom: false },
+  { id: 'kr-5', name: '제육볶음',   category: 'kr', enabled: true, custom: false },
+  { id: 'kr-6', name: '순대국밥',   category: 'kr', enabled: true, custom: false },
+  { id: 'kr-7', name: '냉면',       category: 'kr', enabled: true, custom: false },
+  { id: 'jp-1', name: '초밥',       category: 'jp', enabled: true, custom: false },
+  { id: 'jp-2', name: '라멘',       category: 'jp', enabled: true, custom: false },
+  { id: 'jp-3', name: '돈까스',     category: 'jp', enabled: true, custom: false },
+  { id: 'jp-4', name: '우동',       category: 'jp', enabled: true, custom: false },
+  { id: 'jp-5', name: '규동',       category: 'jp', enabled: true, custom: false },
+  { id: 'jp-6', name: '카레',       category: 'jp', enabled: true, custom: false },
+  { id: 'jp-7', name: '오코노미야키', category: 'jp', enabled: true, custom: false },
+  { id: 'we-1', name: '파스타',     category: 'we', enabled: true, custom: false },
+  { id: 'we-2', name: '피자',       category: 'we', enabled: true, custom: false },
+  { id: 'we-3', name: '스테이크',   category: 'we', enabled: true, custom: false },
+  { id: 'we-4', name: '리조또',     category: 'we', enabled: true, custom: false },
+  { id: 'we-5', name: '샐러드',     category: 'we', enabled: true, custom: false },
+  { id: 'we-6', name: '햄버거',     category: 'we', enabled: true, custom: false },
+];
+
+function defaultState() {
+  return {
+    menus: DEFAULT_MENUS.map(m => ({ ...m })),
+    filters: { categories: { kr: true, jp: true, we: true }, excludeRecent: true },
+    recent: []
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    // 기본 메뉴는 유지하면서 사용자 상태(enabled)와 커스텀 메뉴만 반영
+    const byId = new Map((parsed.menus || []).map(m => [m.id, m]));
+    const merged = DEFAULT_MENUS.map(def => {
+      const saved = byId.get(def.id);
+      return saved ? { ...def, enabled: !!saved.enabled } : { ...def };
+    });
+    const customs = (parsed.menus || []).filter(m => m.custom);
+    return {
+      menus: [...merged, ...customs],
+      filters: {
+        categories: {
+          kr: parsed.filters?.categories?.kr ?? true,
+          jp: parsed.filters?.categories?.jp ?? true,
+          we: parsed.filters?.categories?.we ?? true,
+        },
+        excludeRecent: parsed.filters?.excludeRecent ?? true,
+      },
+      recent: Array.isArray(parsed.recent) ? parsed.recent : []
+    };
+  } catch (e) {
+    return defaultState();
+  }
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+const state = loadState();
+
+// --- helpers ---
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => (
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+));
+const deg2rad = (d) => d * Math.PI / 180;
+
+function getCandidates() {
+  const now = Date.now();
+  const recentNames = state.filters.excludeRecent
+    ? new Set(state.recent.filter(r => now - r.at < RECENT_WINDOW_MS).map(r => r.name))
+    : new Set();
+  return state.menus.filter(m =>
+    m.enabled &&
+    state.filters.categories[m.category] &&
+    !recentNames.has(m.name)
+  );
+}
+
+// --- wheel ---
+let currentRotation = 0;
+let spinning = false;
+let currentItems = [];
+
+function drawWheel(items) {
+  const svg = document.getElementById('wheel-svg');
+  currentItems = items;
+  const N = items.length;
+  svg.innerHTML = '';
+  const legend = document.getElementById('legend');
+  if (!N) {
+    legend.hidden = true;
+    return;
+  }
+  const cx = 200, cy = 200, r = 190;
+  const catIdx = { kr: 0, jp: 0, we: 0 };
+  const showNumbers = N > 20;
+
+  for (let i = 0; i < N; i++) {
+    const item = items[i];
+    const sectorSize = 360 / N;
+    const startAngle = -90 + i * sectorSize;
+    const endAngle = startAngle + sectorSize;
+    const midAngle = (startAngle + endAngle) / 2;
+
+    const x1 = cx + r * Math.cos(deg2rad(startAngle));
+    const y1 = cy + r * Math.sin(deg2rad(startAngle));
+    const x2 = cx + r * Math.cos(deg2rad(endAngle));
+    const y2 = cy + r * Math.sin(deg2rad(endAngle));
+    const largeArc = sectorSize > 180 ? 1 : 0;
+    const d = N === 1
+      ? `M ${cx - r} ${cy} A ${r} ${r} 0 1 1 ${cx + r} ${cy} A ${r} ${r} 0 1 1 ${cx - r} ${cy} Z`
+      : `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
+
+    const colors = SECTOR_COLORS[item.category];
+    const color = colors[catIdx[item.category] % colors.length];
+    catIdx[item.category]++;
+
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('style', `fill: ${color}; stroke: rgba(0,0,0,0.12); stroke-width: 1;`);
+    svg.appendChild(p);
+
+    // 라벨: 반경 방향으로 글자 (회전해서 섹터 중앙 선상에)
+    const labelR = r * 0.6;
+    const lx = cx + labelR * Math.cos(deg2rad(midAngle));
+    const ly = cy + labelR * Math.sin(deg2rad(midAngle));
+    const fontSize = showNumbers ? 14 : Math.max(10, Math.min(18, 320 / N));
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', lx);
+    t.setAttribute('y', ly);
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('dominant-baseline', 'middle');
+    t.setAttribute('font-size', fontSize);
+    t.setAttribute('font-weight', '600');
+    t.setAttribute('style', 'fill: var(--sector-ink); font-family: var(--body-font);');
+    // 글자가 거꾸로 안 보이게 — 하반원이면 뒤집기
+    let rotateAngle = midAngle + 90;
+    if (midAngle > 0 && midAngle < 180) rotateAngle = midAngle - 90;
+    t.setAttribute('transform', `rotate(${rotateAngle}, ${lx}, ${ly})`);
+    t.textContent = showNumbers ? String(i + 1) : item.name;
+    svg.appendChild(t);
+  }
+
+  if (showNumbers) {
+    legend.hidden = false;
+    legend.innerHTML = items.map((it, i) =>
+      `<li><span class="legend-num">${i + 1}.</span> ${escapeHtml(it.name)}</li>`
+    ).join('');
+  } else {
+    legend.hidden = true;
+  }
+}
+
+function spin() {
+  if (spinning) return;
+  const items = getCandidates();
+  if (!items.length) {
+    toast('돌릴 수 있는 메뉴가 없어요. 필터를 풀거나 메뉴를 추가하세요.');
+    return;
+  }
+  drawWheel(items);
+  const N = items.length;
+  const idx = Math.floor(Math.random() * N);
+  const sectorSize = 360 / N;
+  const sectorCenter = (idx + 0.5) * sectorSize;
+  const jitter = (Math.random() - 0.5) * sectorSize * 0.6;
+
+  const currentMod = ((currentRotation % 360) + 360) % 360;
+  let delta = (-sectorCenter + jitter - currentMod) % 360;
+  if (delta < 0) delta += 360;
+  delta += 5 * 360; // 기본 5바퀴
+
+  currentRotation += delta;
+  spinning = true;
+  const wrap = document.getElementById('wheel-wrap');
+  wrap.classList.add('spinning');
+  // 결과 영역은 숨기고 시작
+  document.getElementById('result').hidden = true;
+  document.getElementById('spin-btn').disabled = true;
+
+  // 강제 리플로우 한 번
+  void wrap.offsetWidth;
+  wrap.style.transform = `rotate(${currentRotation}deg)`;
+
+  const onEnd = () => {
+    wrap.removeEventListener('transitionend', onEnd);
+    spinning = false;
+    wrap.classList.remove('spinning');
+    document.getElementById('spin-btn').disabled = false;
+    recordWinner(items[idx]);
+  };
+  wrap.addEventListener('transitionend', onEnd, { once: true });
+  // fallback timeout (transitionend 못 받는 경우 대비)
+  setTimeout(() => { if (spinning) onEnd(); }, 5000);
+}
+
+function recordWinner(item) {
+  const nameEl = document.getElementById('result-name');
+  const catEl = document.getElementById('result-cat');
+  nameEl.textContent = item.name;
+  catEl.textContent = CATEGORIES[item.category];
+  document.getElementById('result').hidden = false;
+
+  // 최근 기록에 추가 (중복이면 최신으로 갱신)
+  const now = Date.now();
+  state.recent = [{ name: item.name, at: now }, ...state.recent.filter(r => r.name !== item.name)];
+  // 오래된 것 정리 (7일 이상)
+  state.recent = state.recent.filter(r => now - r.at < RECENT_KEEP_MS);
+  saveState();
+  renderRecent();
+}
+
+// --- menu management ---
+function renderMenuList() {
+  const list = document.getElementById('menu-list');
+  list.innerHTML = state.menus.map(m => `
+    <li class="menu-row">
+      <label>
+        <input type="checkbox" data-id="${m.id}" class="menu-enable" ${m.enabled ? 'checked' : ''}>
+        <span class="menu-cat" data-cat="${m.category}">${CATEGORIES[m.category]}</span>
+        <span class="menu-name">${escapeHtml(m.name)}</span>
+      </label>
+      ${m.custom ? `<button class="menu-delete" data-id="${m.id}" aria-label="메뉴 삭제">×</button>` : ''}
+    </li>
+  `).join('');
+  const activeCount = state.menus.filter(m => m.enabled).length;
+  document.getElementById('menu-count').textContent = `${activeCount} / ${state.menus.length}`;
+}
+
+function renderRecent() {
+  const list = document.getElementById('recent-list');
+  const now = Date.now();
+  const items = state.recent.filter(r => now - r.at < RECENT_WINDOW_MS);
+  if (!items.length) {
+    list.innerHTML = '<li class="recent-empty">아직 당첨된 메뉴가 없어요.</li>';
+  } else {
+    list.innerHTML = items.map(r => `
+      <li class="recent-row">
+        <span class="recent-name">${escapeHtml(r.name)}</span>
+        <span class="recent-when">${relTime(r.at)}</span>
+      </li>
+    `).join('');
+  }
+  document.getElementById('recent-count').textContent = items.length ? `${items.length}건` : '';
+}
+
+function relTime(at) {
+  const d = Date.now() - at;
+  if (d < 60 * 60 * 1000) {
+    const m = Math.max(1, Math.floor(d / (60 * 1000)));
+    return d < 60 * 1000 ? '방금' : `${m}분 전`;
+  }
+  const hours = Math.floor(d / (60 * 60 * 1000));
+  if (hours < 24) return `${hours}시간 전`;
+  const days = Math.floor(d / (24 * 60 * 60 * 1000));
+  if (days === 1) return '어제';
+  return `${days}일 전`;
+}
+
+// --- toast ---
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+}
+
+// --- init filters UI ---
+function syncFilterUI() {
+  document.querySelectorAll('.cat-chip input').forEach(el => {
+    el.checked = !!state.filters.categories[el.dataset.cat];
+  });
+  document.getElementById('exclude-recent').checked = !!state.filters.excludeRecent;
+}
+
+// --- events ---
+document.getElementById('spin-btn').addEventListener('click', spin);
+
+document.querySelectorAll('.cat-chip input').forEach(el => {
+  el.addEventListener('change', () => {
+    state.filters.categories[el.dataset.cat] = el.checked;
+    saveState();
+    drawWheel(getCandidates());
+  });
+});
+
+document.getElementById('exclude-recent').addEventListener('change', (e) => {
+  state.filters.excludeRecent = e.target.checked;
+  saveState();
+  drawWheel(getCandidates());
+});
+
+document.getElementById('menu-list').addEventListener('change', (e) => {
+  if (e.target.classList.contains('menu-enable')) {
+    const id = e.target.dataset.id;
+    const m = state.menus.find(x => x.id === id);
+    if (m) {
+      m.enabled = e.target.checked;
+      saveState();
+      renderMenuList();
+      drawWheel(getCandidates());
+    }
+  }
+});
+
+document.getElementById('menu-list').addEventListener('click', (e) => {
+  if (e.target.classList.contains('menu-delete')) {
+    const id = e.target.dataset.id;
+    state.menus = state.menus.filter(x => x.id !== id);
+    saveState();
+    renderMenuList();
+    drawWheel(getCandidates());
+  }
+});
+
+document.getElementById('add-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nameInput = document.getElementById('add-name');
+  const name = nameInput.value.trim();
+  if (!name) return;
+  if (name.length > 20) { toast('메뉴 이름이 너무 길어요 (20자 이내)'); return; }
+  // 중복 체크
+  if (state.menus.some(m => m.name === name)) {
+    toast('이미 있는 메뉴예요');
+    return;
+  }
+  const cat = document.getElementById('add-cat').value;
+  const id = 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+  state.menus.push({ id, name, category: cat, enabled: true, custom: true });
+  saveState();
+  renderMenuList();
+  drawWheel(getCandidates());
+  nameInput.value = '';
+  nameInput.focus();
+});
+
+document.getElementById('clear-recent').addEventListener('click', () => {
+  if (!state.recent.length) return;
+  state.recent = [];
+  saveState();
+  renderRecent();
+  drawWheel(getCandidates());
+  toast('기록을 비웠어요');
+});
+
+// 테마 토글: localStorage와 별개로 세션 안에서만 전환
+const themeToggle = document.getElementById('theme-toggle');
+themeToggle.addEventListener('click', () => {
+  const root = document.documentElement;
+  const current = root.getAttribute('data-theme');
+  // 현재 유효 테마 판단
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const effective = current || (systemDark ? 'dark' : 'light');
+  root.setAttribute('data-theme', effective === 'dark' ? 'light' : 'dark');
+});
+
+// --- initial render ---
+syncFilterUI();
+renderMenuList();
+renderRecent();
+// 초기 룰렛: 후보가 없으면 전체 활성 메뉴라도 그려두기
+const initCandidates = getCandidates();
+drawWheel(initCandidates.length ? initCandidates : state.menus.filter(m => m.enabled));
+</script>
+</body>
+</html>
